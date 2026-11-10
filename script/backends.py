@@ -2,8 +2,12 @@ import json
 import math
 import time
 from typing import Any, Coroutine
+from pathlib import Path
+import asyncio
 
 from websockets.asyncio.client import connect
+from websockets import ClientConnection
+from websockets.exceptions import ConnectionClosedError
 
 from file_sync_backend import AbstractFileSyncApi
 
@@ -14,18 +18,6 @@ def divmod_fi(a: float, b: int):
 
 class XesCloudVarBackend(AbstractFileSyncApi):
     VarData = tuple[float, str]  # (time, message)
-
-    async def _get_socks(self, t=time.time()):
-        group, bias = divmod_fi(t, self.group_time)
-        socket = await connect(
-            "wss://api.xueersi.com/codecloudvariable/ws:80"
-        ).__aenter__()
-        socket_prev = None
-        if bias < self.check_prev_time:
-            socket_prev = await connect(
-                "wss://api.xueersi.com/codecloudvariable/ws:80"
-            ).__aenter__()
-        return (socket_prev, socket)
 
     async def _pre_refresh(self, t=time.time()):
         group, bias = divmod_fi(t, self.group_time)
@@ -58,7 +50,7 @@ class XesCloudVarBackend(AbstractFileSyncApi):
         return (socket_prev, socket)
 
     def __init__(
-        self, pid_prefix, check_prev_time=1.5, group_time: int = 5, uid="1"
+        self, pid_prefix: str, check_prev_time: float, group_time: int, uid="1"
     ) -> None:
         super().__init__()
         self.check_prev_time = check_prev_time
@@ -66,18 +58,33 @@ class XesCloudVarBackend(AbstractFileSyncApi):
         self.uid = uid
         self.pid_prefix = pid_prefix
         self.time_last = time.time()
-        self.data = self._pre_refresh(self.time_last)
+        self.clients: None | tuple[ClientConnection | None, ClientConnection] = None
 
     async def _refresh(self):
-        data = await self.data
+        if self.clients is None:
+            print("首次刷新")
+            self.clients = await self._pre_refresh(self.time_last)
+
         messages: set[str] = set()
         results: list[Coroutine[Any, Any, Any]] = []
         now = time.time()
-        for client in data:
+        client: ClientConnection | None
+        for client in self.clients:
             if client is None:
                 continue
-            async for i in client.recv_messages.get_iter(True):
-                messages.add(i)
+            while True:
+                try:
+                    async with asyncio.timeout(.05):
+                        i = await client.recv()
+                    print("[DEBUG]", str(i))
+                    messages.add(str(i))
+                except (ConnectionClosedError, TimeoutError, asyncio.TimeoutError):
+                    break
+                except asyncio.CancelledError:
+                    break
+            print("[DEBUG]", messages)
+            await client.__aexit__(None, None, None)
+
 
         for s in messages:
             try:
@@ -89,19 +96,86 @@ class XesCloudVarBackend(AbstractFileSyncApi):
                     and isinstance(msg, str)
                     and self.time_last <= t < now
                 ):
-                    results.append(self._handle(msg))
+                    assert msg[:2] == "\u2601 "
+                    results.append(self._handle(msg[2:]))
             except Exception:
                 print("消息格式错误：", s)
 
         self.time_last = now
-        self.data = self._pre_refresh(self.time_last)
+        self.clients = await self._pre_refresh(self.time_last)
 
         for i in results:
             await i
 
     async def _send_raw(self, message: str):
-        clients = await self._get_socks()
-        for c in clients:
+        group, bias = divmod_fi(time.time(), self.group_time)
+        socket = await connect(
+            "wss://api.xueersi.com/codecloudvariable/ws:80"
+        ).__aenter__()
+        socket_prev = None
+        if bias < self.check_prev_time:
+            socket_prev = await connect(
+                "wss://api.xueersi.com/codecloudvariable/ws:80"
+            ).__aenter__()
+
+        for c in (socket, socket_prev):
             if c is None:
                 continue
-            c.send(json.)  # TODO
+            await c.send(
+                json.dumps(
+                    {
+                        "project_id": self.pid_prefix + str(group),
+                        "method": "create",
+                        "value": "0",
+                        "name": "\u2601 " + message,
+                        "user": self.uid,
+                    }
+                )
+            )
+            await c.send(
+                json.dumps(
+                    {
+                        "project_id": self.pid_prefix + str(group),
+                        "method": "set",
+                        "value": "1",
+                        "name": "\u2601 " + message,
+                        "user": self.uid,
+                    }
+                )
+            )
+            group -= 1
+
+
+if __name__ == "__main__":
+
+    async def main():
+        api = XesCloudVarBackend(
+            "adc107510ca7433099e1dec248a43604_",
+            1.5,
+            5,
+            "a3a1d2f156fa4dd282e8dab22b994e99_",
+        )
+        path = Path(input("path: ")).expanduser().resolve()
+        if not path.exists():
+            print("path not exists")
+            return
+        elif not path.is_dir():
+            print("expected directory")
+            return
+        print(str(path))
+
+        is_sender = False
+        if input("is sender(y/n)? ") == "y":
+            is_sender = True
+            sync = api.sender(path)
+        else:
+            sync = api.receiver(path)
+
+        while True:
+            t = time.time()
+            await asyncio.sleep(5 - t % 5)
+            await sync.refresh()
+            if not is_sender:
+                await sync.send_and_wait() # pyright: ignore[reportAttributeAccessIssue]
+
+    asyncio.run(main())

@@ -8,6 +8,7 @@ import json
 import time
 import asyncio
 import aiohttp
+from os import makedirs
 
 import rich.progress
 from rich import print
@@ -42,15 +43,11 @@ class Msgs:
     SYNC = "[magenta]SYNC"
 
 
-async def async_no_op(_: str) -> None:
-    """空异步函数"""
-
-
 class AbstractFileSyncApi(ABC):
     """文件同步网络后端抽象类"""
 
     def __init__(self) -> None:
-        self._handle: Callable[[str], Coroutine[Any, Any, Any]] = async_no_op
+        self._handle: Callable[[str], Coroutine[Any, Any, Any]]
 
     @abstractmethod
     async def _refresh(self):
@@ -60,19 +57,21 @@ class AbstractFileSyncApi(ABC):
     async def _send_raw(self, message: str):
         """通过网络发送消息"""
 
-    def sender(self):
-        obj = FileSyncSender(self)
+    def sender(self, target_dir: pathlib.Path):
+        obj = FileSyncSender(self, target_dir)
         self._handle = obj._received_raw
         return obj
 
-    def receiver(self):
-        obj = FileSyncReceiver(self)
+    def receiver(self, target_dir: pathlib.Path):
+        obj = FileSyncReceiver(self, target_dir)
         self._handle = obj._received_raw
         return obj
 
 
 class _FileSync(ABC):
-    def __init__(self, api: AbstractFileSyncApi):
+    def __init__(self, api: AbstractFileSyncApi, target_dir: pathlib.Path):
+        self.target_dir = target_dir.resolve()
+        assert self.target_dir.is_dir()
         self.api = api
 
     async def refresh(self):
@@ -99,21 +98,19 @@ class _FileSync(ABC):
 class FileSyncSender(_FileSync):
     """文件同步输出方，只读并上传文件。假设文件数量少且体积不大"""
 
-    TARGET_DIR = pathlib.Path(__file__).resolve().parent / "src"
-
-    def __init__(self, api: AbstractFileSyncApi) -> None:
-        super().__init__(api)
+    def __init__(self, api: AbstractFileSyncApi, target_dir: pathlib.Path) -> None:
+        super().__init__(api, target_dir)
         self._prev_check_time = 0
         self._paths_set: set[str] = set()
 
     async def _upload_full_md5(self) -> FilesFull:
         """范围：上限为 `self.prev_check_time`"""
-        paths = self.TARGET_DIR.rglob(FILE_RGLOB_PATTERN)
+        paths = self.target_dir.rglob(FILE_RGLOB_PATTERN)
         diffs: FilesFull = {}
         self._paths_set = set()
         for path_abs in paths:
             if path_abs.is_file() and path_abs.stat().st_mtime < self._prev_check_time:
-                path_rel = path_abs.relative_to(self.TARGET_DIR)
+                path_rel = path_abs.relative_to(self.target_dir)
 
                 self._paths_set.add(str(path_rel))
                 uploader = XesFileUploader(str(path_abs), str(path_abs))
@@ -124,12 +121,12 @@ class FileSyncSender(_FileSync):
 
     def _get_diff_files(self, max_time: float) -> set[str]:
         """范围：`self._prev_check_time` 到 `max_time`"""
-        paths = self.TARGET_DIR.rglob(FILE_RGLOB_PATTERN)
+        paths = self.target_dir.rglob(FILE_RGLOB_PATTERN)
         diffs: set[str] = set()
         self._paths_set = set()
         for path_abs in paths:
             if path_abs.is_file():
-                path_rel = path_abs.relative_to(self.TARGET_DIR)
+                path_rel = path_abs.relative_to(self.target_dir)
 
                 self._paths_set.add(str(path_rel))
                 if self._prev_check_time <= path_abs.stat().st_mtime < max_time:
@@ -150,7 +147,7 @@ class FileSyncSender(_FileSync):
 
         result: FilesDiff = {i: 0 for i in deleted}
         for i in rich.progress.track(added | changed):
-            uploader = XesFileUploader(str(self.TARGET_DIR / i), i)
+            uploader = XesFileUploader(str(self.target_dir / i), i)
             await uploader.upload()
             result[i] = uploader.md5_hex_string
 
@@ -174,10 +171,8 @@ class FileSyncSender(_FileSync):
 class FileSyncReceiver(_FileSync):
     """文件同步接收方，更新自身文件"""
 
-    TARGET_DIR = pathlib.Path(__file__).resolve().parent / "src"
-
-    def __init__(self, api: AbstractFileSyncApi) -> None:
-        super().__init__(api)
+    def __init__(self, api: AbstractFileSyncApi, target_dir: pathlib.Path) -> None:
+        super().__init__(api, target_dir)
         self.received_event = asyncio.Event()
         self.need_full = True
 
@@ -192,6 +187,9 @@ class FileSyncReceiver(_FileSync):
             else:
                 print(Msgs.SYNC, "[greed]新增[/]文件", str(path))
 
+            parent = path.parent
+            if not parent.exists():
+                makedirs(str(parent))
             path.write_text(await response.text())
 
     async def _received(self, message: str, ty: MessageTypes):
@@ -199,7 +197,7 @@ class FileSyncReceiver(_FileSync):
             print(Msgs.SYNC, "开始[black]增量[/]同步...")
             data_d: FilesDiff = json.loads(message)
             for path_str in data_d:
-                path_abs = self.TARGET_DIR / path_str
+                path_abs = self.target_dir / path_str
                 v = data_d[path_str]
                 if isinstance(v, str):
                     await self._write(v, path_abs)
@@ -211,7 +209,7 @@ class FileSyncReceiver(_FileSync):
             print("     不删除旧文件")
             data_f: FilesFull = json.loads(message)
             for path_str in data_f:
-                path_abs = self.TARGET_DIR / path_str
+                path_abs = self.target_dir / path_str
                 await self._write(data_f[path_str], path_abs)
         else:
             print(Msgs.ERROR, "错误的消息：", {"ty": ty, "message": message})
@@ -222,7 +220,7 @@ class FileSyncReceiver(_FileSync):
         """等待直到同步完成或超时
 
         Args:
-            timeout: 超时时间（秒）
+            timeout: 等待网络包的超时时间（秒）
         """
 
         self.received_event.clear()

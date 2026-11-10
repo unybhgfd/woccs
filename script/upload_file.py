@@ -12,6 +12,7 @@ __all__ = ["XesFileUploader", "XES_OSS_URL_PREFIX", "file_md5"]
 CHUNK_SIZE = 16384  # in bytes
 XES_OSS_URL_PREFIX = "https://livefile.xesimg.com/programme/python_assets/"
 
+
 def file_md5(file_path: str, cli_progress_bar: bool = False):
     """流式计算文件md5"""
     md5 = hashlib.md5()
@@ -25,30 +26,32 @@ def file_md5(file_path: str, cli_progress_bar: bool = False):
             md5.update(chunk)
 
             if cli_progress_bar:
-                progress.update(task, advance=len(chunk)) # type: ignore
+                progress.update(task, advance=len(chunk))  # type: ignore
 
     if cli_progress_bar:
-        progress.__exit__(None, None, None) # type: ignore
+        progress.__exit__(None, None, None)  # type: ignore
     return md5
+
 
 class XesFileUploader:
     """将文件上传到oss"""
 
-    _OSSParamDataType = TypedDict("_OSSParamDataType", {
-        "host": str,  # 上传时使用的url
-        "headers": dict[str, str],  # 上传时使用的请求头
-        "url": str,  # 下载时使用的url
-    })
+    _OSSParamDataType = TypedDict(
+        "_OSSParamDataType",
+        {
+            "host": str,  # 上传时使用的url
+            "headers": dict[str, str],  # 上传时使用的请求头
+            "url": str,  # 下载时使用的url
+        },
+    )
 
-    OSSParamType = TypedDict("OSSParamType", {
-        "data": _OSSParamDataType
-    })
+    OSSParamType = TypedDict("OSSParamType", {"data": _OSSParamDataType})
 
     def __init__(
-            self,
-            file_path: str,
-            filename: str | None = None,
-            check_if_exists: Literal["auto", "yes", "no"] = "auto",
+        self,
+        file_path: str,
+        filename: str | None = None,
+        check_if_exists: Literal["auto", "yes", "no"] = "auto",
     ):
         """init
 
@@ -85,22 +88,25 @@ class XesFileUploader:
         async with aiohttp.ClientSession() as session:
             response = await session.get(
                 "https://code.xueersi.com/api/assets/get_oss_upload_params?"
-                + urllib.parse.urlencode({
-                    "scene": "offline_python_assets",
-                    "md5": md5_hex_string,
-                    "filename": "/home/username/" + filename
-                }, doseq=True),
+                + urllib.parse.urlencode(
+                    {
+                        "scene": "offline_python_assets",
+                        "md5": md5_hex_string,
+                        "filename": "/home/username/" + filename,
+                    },
+                    doseq=True,
+                ),
                 timeout=aiohttp.ClientTimeout(10),
-                headers={
-                    "Authorization": "e7e380401dc9a31fce2117a60c99ba04"
-                }
+                headers={"Authorization": "e7e380401dc9a31fce2117a60c99ba04"},
             )
             response.raise_for_status()
             return await response.json()
 
     async def _get_param(self) -> OSSParamType:
         if not self.param:
-            param = await XesFileUploader._static_get_param(self.md5_hex_string, self.filename)
+            param = await XesFileUploader._static_get_param(
+                self.md5_hex_string, self.filename
+            )
             self.param = param
             return param
         return self.param
@@ -126,11 +132,9 @@ class XesFileUploader:
                     self.uploaded = True
                     return
 
-            with open(self.file_path, 'rb') as file:
+            with open(self.file_path, "rb") as file:
                 upload_response = await session.put(
-                    url=param["host"],
-                    headers=param["headers"],
-                    data=file
+                    url=param["host"], headers=param["headers"], data=file
                 )
 
             upload_response.raise_for_status()
@@ -144,9 +148,11 @@ class XesFileUploader:
         md5_hex = hashlib.md5(data).hexdigest()
         param = (await XesFileUploader._static_get_param(md5_hex, filename))["data"]
         async with aiohttp.ClientSession() as session:
-            (await session.put(
-                url = param["host"],
-                headers=param["headers"],
-                data=data,
-            )).raise_for_status()
+            (
+                await session.put(
+                    url=param["host"],
+                    headers=param["headers"],
+                    data=data,
+                )
+            ).raise_for_status()
         return param["url"]

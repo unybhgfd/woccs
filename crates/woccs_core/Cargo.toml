@@ -1,0 +1,20 @@
+[package]
+name = "woccs_core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "core_logic"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+pyo3 = { workspace = true }
+wgpu = { workspace = true }
+winit = { workspace = true }
+naga = { workspace = true }
+env_logger = { workspace = true }
+pollster = { workspace = true }
+rand = { workspace = true }
+bytemuck = { workspace = true }
+encase = { workspace = true }

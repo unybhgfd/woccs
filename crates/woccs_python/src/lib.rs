@@ -1,3 +1,5 @@
+/// 一个示例的 python 模块
+
 use pyo3::prelude::*;
 
 /// A Python module implemented in Rust.

@@ -1,14 +1,10 @@
-[package]
-name = "woccs"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+resolver = "2"
+members = [
+    "crates/*",
+]
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-[lib]
-name = "woccs"
-crate-type = ["cdylib"]
-
-[dependencies]
+[workspace.dependencies]
 pyo3 = "0.29.0"
 wgpu = "30.0.1"
 winit = { version = "0.30.13", features = ["x11"] }

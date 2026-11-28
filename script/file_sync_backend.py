@@ -50,8 +50,8 @@ class AbstractFileSyncApi(ABC):
         self._handle: Callable[[str], Coroutine[Any, Any, Any]]
 
     @abstractmethod
-    async def _refresh(self):
-        """轮询刷新，新消息调用 `self._handle`"""
+    async def event_loop(self):
+        """事件循环，新消息需要调用 `self._handle`"""
 
     @abstractmethod
     async def _send_raw(self, message: str):
@@ -73,10 +73,6 @@ class _FileSync(ABC):
         self.target_dir = target_dir.resolve()
         assert self.target_dir.is_dir()
         self.api = api
-
-    async def refresh(self):
-        """轮询刷新"""
-        await self.api._refresh()
 
     async def _send_raw(self, message: str):
         await self.api._send_raw(message)
@@ -216,11 +212,11 @@ class FileSyncReceiver(_FileSync):
             return
         self.received_event.set()
 
-    async def send_and_wait(self, timeout=2.0):
-        """等待直到同步完成或超时
+    async def refresh_and_wait(self, refresh=1.0, timeout=2.0):
+        """轮询直到同步完成或超时
 
         Args:
-            timeout: 等待网络包的超时时间（秒）
+            timeout: 等待收到网络包的超时时间（秒）
         """
 
         self.received_event.clear()

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [lib]
-name = "core_logic"
+name = "woccs_core"
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
 

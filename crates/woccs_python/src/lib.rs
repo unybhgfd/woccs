@@ -1,4 +1,4 @@
-/// 一个示例的 python 模块
+//! 一个示例的 python 模块
 
 use pyo3::prelude::*;
 

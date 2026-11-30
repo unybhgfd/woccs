@@ -14,3 +14,4 @@ pollster = { version = "1.0.1", features = ["macro"] }
 rand = "0.10.3"
 bytemuck = "1.25.2"
 encase = { version = "0.13.0" }
+uuid = { version = "1.29.3", features = ["v4"] }

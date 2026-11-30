@@ -18,3 +18,4 @@ pollster = { workspace = true }
 rand = { workspace = true }
 bytemuck = { workspace = true }
 encase = { workspace = true }
+uuid = {workspace = true}

@@ -49,8 +49,6 @@ impl ScalarConstValue {
 pub enum NodeData {
     OpCall(BasicOp, Vec<Rc<Node>>),
     PlaceHolder,
-    ScalarConstant(ScalarConstValue),
-    FunctionCall(Rc<Function>, Vec<Rc<Node>>),
 }
 
 pub enum DimData {
@@ -58,8 +56,6 @@ pub enum DimData {
     Symbol(Uuid, Option<String>),
     Add(Rc<Self>, Rc<Self>),
     Mul(Rc<Self>, Rc<Self>),
-    Neg(Rc<Self>),
-    Mod(Rc<Self>, Rc<Self>),
 }
 
 /// 计算图节点
@@ -80,34 +76,6 @@ macro_rules! assert_result {
     };
 }
 
-impl Node {
-    fn is_valid(&self) -> Result<(), String> {
-        assert_result!(self.shape.len() > 0, "张量阶数需要大于 0");
-        assert_result!(
-            self.shape.iter().all(|i| {
-                if let DimData::Constant(val) = i {
-                    return val >= &1usize;
-                };
-                return true;
-            }),
-            "不允许维度为 0"
-        );
-        match &self.data {
-            NodeData::OpCall(op, parents) => {
-                todo!()
-            }
-            NodeData::PlaceHolder => {}
-            NodeData::ScalarConstant(val) => {
-                assert_result!(val.ty() == self.dtype, "节点类型与常数类型不匹配");
-            }
-            NodeData::FunctionCall(func, parents) => {
-                func.is_valid()?;
-            }
-        };
-        Ok(())
-    }
-}
-
 /// 基本的运算，提供前向和反向方法
 pub enum BasicOp {
     ElementWise(Box<dyn BasicElementWiseOp>),
@@ -115,23 +83,4 @@ pub enum BasicOp {
 
 pub trait BasicElementWiseOp {
     fn return_type(&self);
-}
-
-/// 函数，基本运算的组合
-pub struct Function {
-    pub name: Option<String>,
-    uuid: Uuid,
-    pub(crate) params: Vec<Node>,
-    pub(crate) result: Node,
-}
-
-impl Function {
-    fn is_valid(&self) -> Result<(), String> {
-        for i in &self.params {
-            let NodeData::PlaceHolder = i.data else {
-                return Err("输入节点应为 PlaceHolder".to_string());
-            };
-        }
-        Ok(())
-    }
 }

@@ -1,56 +1,15 @@
+use naga::ir::Scalar;
+use std::fmt::Debug;
 use std::rc::Rc;
 
 use uuid::Uuid;
 
-#[repr(u8)]
-#[derive(PartialEq, Eq)]
-pub enum ScalarTypeTags {
-    I32,
-    U32,
-    F32,
-    F16,
-    Bool,
-}
-
-impl ScalarTypeTags {
-    pub fn size(&self) -> usize {
-        match self {
-            Self::I32 => todo!(),
-            Self::U32 => todo!(),
-            Self::F32 => todo!(),
-            Self::F16 => todo!(),
-            Self::Bool => todo!(),
-        }
-    }
-}
-
-#[repr(u8)]
-pub enum ScalarConstValue {
-    I32(i32),
-    U32(u32),
-    F32(f32),
-    /// f16 不稳定，使用 f32 储存
-    F16(f32),
-    Bool(bool),
-}
-
-impl ScalarConstValue {
-    pub fn ty(&self) -> ScalarTypeTags {
-        match self {
-            Self::I32(_) => ScalarTypeTags::I32,
-            Self::U32(_) => ScalarTypeTags::U32,
-            Self::F32(_) => ScalarTypeTags::F32,
-            Self::F16(_) => ScalarTypeTags::F16,
-            Self::Bool(_) => ScalarTypeTags::Bool,
-        }
-    }
-}
-
 pub enum NodeData {
-    OpCall(BasicOp, Vec<Rc<Node>>),
+    OpCall(BasicOp, Vec<Rc<TensorNode>>),
     PlaceHolder,
 }
 
+#[derive(Debug)]
 pub enum DimData {
     Constant(usize),
     Symbol(Uuid, Option<String>),
@@ -58,11 +17,26 @@ pub enum DimData {
     Mul(Rc<Self>, Rc<Self>),
 }
 
+// pub trait Backend: Debug {
+// }
+//
+// pub trait RealDType {
+//     fn get_size(&self) -> usize;
+//     fn is_floating_point(&self) -> usize;
+//     fn can_cast_to(&self, other: Box<dyn RealDType>) -> bool;
+//     fn name(&self) -> String;
+// }
+//
+// pub enum DType {
+//     Bool,
+//     Real(Box<dyn RealDType>)
+// }
+
 /// 计算图节点
-pub struct Node {
+pub struct TensorNode {
     pub name: Option<String>,
     uuid: Uuid,
-    dtype: ScalarTypeTags,
+    dtype: Scalar,
     data: NodeData,
 
     shape: Vec<DimData>,

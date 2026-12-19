@@ -1,5 +1,6 @@
-mod node;
+mod codegen;
 mod emitter;
+mod node;
 
 pub mod woccs_core {
     pub fn hello_world() {

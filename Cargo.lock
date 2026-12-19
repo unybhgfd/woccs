@@ -2763,15 +2763,10 @@ name = "woccs_core"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "encase",
- "env_logger",
  "naga",
  "pollster",
- "pyo3",
- "rand",
  "uuid",
  "wgpu",
- "winit",
 ]
 
 [[package]]

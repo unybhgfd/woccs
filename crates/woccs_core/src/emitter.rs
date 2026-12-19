@@ -29,9 +29,7 @@ impl<'a> Emitter<'a> {
         let need_emit_ = Self::need_emit(&expr);
         let handle = self.expressions.append(expr, Span::default());
         if need_emit_ {
-            let idx: u32 = (self.expressions.len() - 1)
-                .try_into()
-                .expect("表达式列表长度过大");
+            let idx: u32 = handle.index().try_into().expect("表达式列表长度过大");
             self.indices.push(idx);
         }
         handle

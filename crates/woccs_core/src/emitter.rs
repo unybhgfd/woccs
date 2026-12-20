@@ -35,7 +35,7 @@ impl<'a> Emitter<'a> {
         handle
     }
 
-    pub fn finish(self: &mut Self, block: &mut Block) {
+    pub fn finish(mut self, block: &mut Block) {
         for idx in &self.indices {
             let range = (*idx)..(idx + 1);
             let range = naga::Range::from_index_range(range, self.expressions);
@@ -50,8 +50,9 @@ mod tests {
     use super::*;
     use naga::{
         AddressSpace, BinaryOperator, Binding, BuiltIn, EntryPoint, Expression, Function,
-        FunctionArgument, GlobalVariable, Literal, MemoryDecorations, Module, ResourceBinding,
-        Scalar, ShaderStage, Span, Statement, StorageAccess, Type, TypeInner, VectorSize,
+        FunctionArgument, GlobalVariable, Literal, LocalVariable, MathFunction, MemoryDecorations,
+        Module, ResourceBinding, Scalar, ShaderStage, Span, Statement, StorageAccess, Type,
+        TypeInner, VectorSize,
         back::wgsl::{self, WriterFlags},
     };
 
@@ -125,18 +126,73 @@ mod tests {
         let expr_data_access = emitter.emit(Expression::Load {
             pointer: expr_data_access_ptr,
         });
+        let local_value = func.local_variables.append(
+            LocalVariable {
+                name: None,
+                ty: type_f32,
+                init: None,
+            },
+            Span::default(),
+        );
+        let expr_val = emitter.emit(Expression::LocalVariable(local_value));
         let expr_constant_2 = emitter.emit(Expression::Literal(Literal::F32(2.)));
-        let expr_data_mul_2 = emitter.emit(Expression::Binary {
-            op: BinaryOperator::Multiply,
+        let expr_data_greater_2 = emitter.emit(Expression::Binary {
+            op: BinaryOperator::Greater,
             left: expr_data_access,
             right: expr_constant_2,
         });
-
         emitter.finish(&mut func.body);
+
+        let mut block_if = Block::new();
+        {
+            let mut emitter = Emitter::new(&mut func.expressions);
+            let expr_data_mul_2 = emitter.emit(Expression::Binary {
+                op: BinaryOperator::Multiply,
+                left: expr_data_access,
+                right: expr_constant_2,
+            });
+            block_if.push(
+                Statement::Store {
+                    pointer: expr_val,
+                    value: expr_data_mul_2,
+                },
+                Span::default(),
+            );
+            emitter.finish(&mut block_if);
+        }
+
+        let mut block_else = Block::new();
+        {
+            let mut emitter = Emitter::new(&mut func.expressions);
+            let expr_sin_data = emitter.emit(Expression::Math {
+                fun: MathFunction::Sin,
+                arg: expr_data_access,
+                arg1: None,
+                arg2: None,
+                arg3: None,
+            });
+            block_if.push(
+                Statement::Store {
+                    pointer: expr_val,
+                    value: expr_sin_data,
+                },
+                Span::default(),
+            );
+            emitter.finish(&mut block_else);
+        }
+
+        func.body.push(
+            Statement::If {
+                condition: expr_data_greater_2,
+                accept: block_if,
+                reject: block_else,
+            },
+            Span::default(),
+        );
         func.body.push(
             Statement::Store {
                 pointer: expr_data_access_ptr,
-                value: expr_data_mul_2,
+                value: expr_val,
             },
             Span::default(),
         );

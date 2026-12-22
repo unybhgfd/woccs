@@ -3,7 +3,25 @@ use std::fmt::Debug;
 use std::rc::Rc;
 use uuid::Uuid;
 
-use crate::codegen::ScalarType;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScalarType {
+    Bool,
+    F16,
+    F32,
+    U32,
+    I32,
+}
+
+impl ScalarType {
+    /// 所占字节数
+    pub fn get_size(&self) -> u8 {
+        match &self {
+            Self::Bool => 1,
+            Self::F16 => 2,
+            Self::U32 | Self::I32 | Self::F32 => 4,
+        }
+    }
+}
 
 pub enum NodeData {
     OpCall(BasicOp, Vec<Rc<TensorNode>>),

@@ -1,6 +1,6 @@
 //! 标量表达式，可生成 WGSL 代码，用于表示 EINNET 中的标量函数
 
-use super::node::ScalarType;
+use super::node::{ScalarConstant, ScalarType};
 
 fn floating_wgsl(a: f32) -> String {
     if (a.is_normal()) {
@@ -16,9 +16,9 @@ pub enum VecSize {
 }
 
 pub trait ScalarOperators {
-    fn wgsl_define(lanes: u8) -> Option<String>;
-    fn output_type() -> ScalarType;
-    fn wgsl_expr(lanes: u8) -> String;
+    fn wgsl_define(&self, lanes: u8) -> Option<String>;
+    fn output_type(&self) -> ScalarType;
+    fn wgsl_expr(&self, lanes: u8) -> String;
 }
 
 pub enum BuiltinUnaryOp {
@@ -36,6 +36,7 @@ pub enum BuiltinBinaryOp {
     And,
     Or,
     Xor,
+
     ShiftLeft,
     ShiftRight,
     Equal,
@@ -48,7 +49,12 @@ pub enum BuiltinBinaryOp {
 
 impl BuiltinUnaryOp {}
 
-pub struct Expr {}
+pub enum ExprNode {
+    Constant(ScalarConstant),
+    Unary(BuiltinUnaryOp),
+    Binary(BuiltinBinaryOp),
+    Operator(Box<dyn ScalarOperators>),
+}
 
 #[test]
 fn _1() {

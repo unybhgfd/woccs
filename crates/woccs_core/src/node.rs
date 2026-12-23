@@ -1,3 +1,4 @@
+use half::f16;
 use naga::ir::Scalar;
 use std::fmt::Debug;
 use std::rc::Rc;
@@ -12,6 +13,14 @@ pub enum ScalarType {
     I32,
 }
 
+pub enum ScalarConstant {
+    Bool(bool),
+    F16(f16),
+    F32(f32),
+    U32(u32),
+    I32(i32),
+}
+
 impl ScalarType {
     /// 所占字节数
     pub fn get_size(&self) -> u8 {
@@ -19,6 +28,18 @@ impl ScalarType {
             Self::Bool => 1,
             Self::F16 => 2,
             Self::U32 | Self::I32 | Self::F32 => 4,
+        }
+    }
+}
+
+impl ScalarConstant {
+    pub fn ty(&self) -> ScalarType {
+        match &self {
+            ScalarConstant::Bool(_) => ScalarType::Bool,
+            ScalarConstant::F16(_) => ScalarType::F16,
+            ScalarConstant::F32(_) => ScalarType::F32,
+            ScalarConstant::U32(_) => ScalarType::U32,
+            ScalarConstant::I32(_) => ScalarType::I32,
         }
     }
 }

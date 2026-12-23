@@ -14,3 +14,4 @@ naga = { workspace = true }
 pollster = { workspace = true }
 bytemuck = { workspace = true }
 uuid = {workspace = true}
+half = {workspace = true}

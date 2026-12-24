@@ -17,3 +17,4 @@ encase = { version = "0.13.0" }
 uuid = { version = "1.29.3", features = ["v4"] }
 ash = "0.38"
 half = "2.7.1"
+thiserror = "2.0.24"
